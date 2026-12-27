@@ -72,6 +72,25 @@ async function requireSession(req,cfg) {
   if(!user) fail(401,'SESSION_INVALID','계정이 존재하지 않습니다.');
   return {user,expiresAt:session.expires_at,tokenHash:digest(token)};
 }
+// Direct record URLs always resolve ownership from the authenticated session.
+export async function handleDirectRecord(req,res) {
+  res.setHeader('Cache-Control','no-store, private');
+  res.setHeader('X-Content-Type-Options','nosniff');
+  try {
+    if(req.method!=='GET'){res.setHeader('Allow','GET');return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});}
+    const cfg=config();
+    const session=await requireSession(req,cfg);
+    const id=new URL(req.url,cfg.origin).searchParams.get('id');
+    if(!id||!UUID.test(id))fail(400,'BAD_RECORD_ID','자료 ID를 확인하세요.');
+    // A nonexistent ID and another account's ID return exactly the same denial.
+    const [record]=await database(cfg,dbPath('private_records',{id:'eq.'+id,user_id:'eq.'+session.user.id,select:'id,title,content,created_at',limit:'1'}));
+    if(!record)fail(404,'RECORD_NOT_FOUND','접근할 수 없는 자료입니다.');
+    return res.status(200).json({ok:true,username:session.user.username,record});
+  }catch(error){
+    if(error instanceof HttpError)return res.status(error.status).json({ok:false,code:error.code,message:error.message});
+    return res.status(500).json({ok:false,code:'INTERNAL_ERROR',message:'서버 요청 처리에 실패했습니다.'});
+  }
+}
 async function handleLogin(req,res,cfg,body) {
   const action=body.action;
   const flowCfg={...cfg,cookieName:cfg.secure?'__Host-t08_login':'t08_login'};
@@ -281,4 +300,5 @@ export async function handleRegistration(req, res) {
     return res.status(500).json({ok:false,code:'INTERNAL_ERROR',message:'서버 요청 처리에 실패했습니다.'});
   }
 }
+
 

@@ -6,9 +6,9 @@
     <meta name="theme-color" content="#09090f">
     <title>Private Space — EVOLVE.</title>
     <link rel="stylesheet" href="style.css">
-    <link rel="stylesheet" href="private.css?v=4">
+    <link rel="stylesheet" href="private.css?v=5">
     <script src="vendor/simplewebauthn.min.js" defer></script>
-    <script src="private.js?v=4" defer></script>
+    <script src="private.js?v=5" defer></script>
 </head>
 <body>
     <a class="skip-link" href="#main-content">본문 바로가기</a>
@@ -79,6 +79,22 @@
                 <p>개인키는 인증기에 남아 있으며 서버로 전송되지 않습니다.</p>
             </section>
             </section>
+            <section class="access-check" aria-labelledby="access-heading">
+                <h2 id="access-heading" class="auth-heading">접근 차단 확인</h2>
+                <p class="private-detail">과제용 가상 자료 ID를 직접 요청하고 서버 응답을 확인합니다. 세션 값은 표시하지 않습니다.</p>
+                <form id="access-form" class="auth-form">
+                    <label for="target-record">확인할 자료 ID</label>
+                    <input id="target-record" name="recordId" placeholder="자료 ID (UUID)" maxlength="36" required>
+                    <button class="secondary-auth" type="submit">자료 URL 직접 요청</button>
+                </form>
+                <form id="scope-form" class="auth-form">
+                    <label for="target-account">다른 가상 계정 이름</label>
+                    <input id="target-account" name="username" placeholder="demo-b" pattern="demo-[a-z0-9]{1,20}" maxlength="25" required>
+                    <button class="secondary-auth" type="submit">계정 이름 변조 요청</button>
+                </form>
+                <div id="access-output" class="access-output" aria-live="polite"></div>
+                <button id="clear-access" class="secondary-auth" type="button">확인 기록 지우기</button>
+            </section>
             <p class="private-detail">테스트용 가상 자료만 저장됩니다.</p>
             <a class="back-to-top" href="index.html">공개 소개로 돌아가기 ↗</a>
         </section>
@@ -91,4 +107,5 @@
     </footer>
 </body>
 </html>
+
 

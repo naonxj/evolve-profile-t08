@@ -128,6 +128,7 @@ function locked() {
   document.querySelector('#session-area').hidden=true;
   document.querySelector('#private-record-list').replaceChildren();
   keyList.replaceChildren();
+  document.querySelector('#access-output').replaceChildren();
   document.querySelector('#session-user').textContent='';
   document.querySelector('#session-expiry').textContent='';
   document.querySelector('#lock-status').lastChild.textContent=' 잠금 상태';
@@ -140,7 +141,10 @@ async function records() {
     const article=document.createElement('article');article.className='private-notice';
     const h=document.createElement('strong');h.textContent=item.title;
     const p=document.createElement('p');p.textContent=item.content;
-    article.append(h,p);list.append(article);
+    const id=document.createElement('p');id.className='long-value';id.textContent='자료 ID: '+item.id;
+    const use=document.createElement('button');use.className='secondary-auth';use.type='button';use.textContent='이 자료 ID로 확인';
+    use.addEventListener('click',()=>{document.querySelector('#target-record').value=item.id;document.querySelector('#access-heading').scrollIntoView({block:'start'});});
+    article.append(h,p,id,use);list.append(article);
   }
   if(!data.records.length)list.textContent='등록된 비공개 자료 없음';
 }
@@ -215,3 +219,37 @@ logoutButton.addEventListener('click',async()=>{
 document.querySelector('#reload-records').addEventListener('click',async()=>{try{await records();}catch(error){if(error.status===401)locked();testMessage(error.message,'error');}});
 request({action:'session-status'}).then(unlocked).catch(()=>locked());
 
+
+
+// The evidence panel displays the actual network response, never request cookies.
+const accessOut=document.querySelector('#access-output');
+let accessBusy=false;
+async function evidence(url,method,body){
+  if(accessBusy)return;
+  accessBusy=true;
+  const card=document.createElement('article');card.className='private-notice';
+  const heading=document.createElement('strong');heading.textContent=method+' '+url;
+  const payload=document.createElement('pre');payload.textContent=body?JSON.stringify(body,null,2):'(요청 본문 없음)';
+  const status=document.createElement('strong');status.textContent='요청 중…';
+  const output=document.createElement('pre');
+  card.append(heading,payload,status,output);accessOut.prepend(card);
+  try{
+    const options={method,credentials:'same-origin',cache:'no-store'};
+    if(body){options.headers={'Content-Type':'application/json'};options.body=JSON.stringify(body);}
+    const r=await fetch(url,options);
+    const data=await r.json();
+    status.textContent='HTTP '+r.status+' · '+(data.code||'OK');
+    status.dataset.state=r.ok?'success':'error';
+    output.textContent=JSON.stringify(data,null,2);
+  }catch(error){status.textContent='요청 실패';output.textContent=error.message;}
+  finally{accessBusy=false;}
+}
+document.querySelector('#access-form').addEventListener('submit',event=>{
+  event.preventDefault();const id=event.currentTarget.elements.recordId.value.trim();
+  evidence('/api/record?id='+encodeURIComponent(id),'GET');
+});
+document.querySelector('#scope-form').addEventListener('submit',event=>{
+  event.preventDefault();const username=event.currentTarget.elements.username.value.trim();
+  evidence('/api/auth?username='+encodeURIComponent(username),'POST',{action:'private-records',username});
+});
+document.querySelector('#clear-access').addEventListener('click',()=>accessOut.replaceChildren());
