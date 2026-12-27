@@ -60,6 +60,65 @@ const badButton=document.querySelector('#invalid-signature');
 const replayButton=document.querySelector('#replay-login');
 const logoutButton=document.querySelector('#logout-button');
 let lastLogin=null;
+let deletedKey=null;
+try{deletedKey=JSON.parse(sessionStorage.getItem('t08_deleted_key')||'null');}catch{}
+const deletedButton=document.querySelector('#deleted-passkey-test');
+deletedButton.hidden=!deletedKey;
+const passkeyStatus=document.querySelector('#passkey-status');
+const keyList=document.querySelector('#passkey-list');
+const addForm=document.querySelector('#add-passkey-form');
+let keyBusy=false;
+function keyMessage(message,state=''){passkeyStatus.textContent=message;passkeyStatus.dataset.state=state;}
+async function loadPasskeys(){
+  const data=await request({action:'passkey-list'});
+  keyList.replaceChildren();
+  const count=document.createElement('p');count.textContent='등록된 패스키: '+data.passkeys.length+'개';keyList.append(count);
+  for(const key of data.passkeys){
+    const item=document.createElement('div');item.className='passkey-item';
+    const info=document.createElement('div');
+    const name=document.createElement('strong');name.textContent=key.name;
+    const date=document.createElement('small');date.textContent='등록 날짜 (KST): '+new Date(key.created_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});
+    info.append(name,date);
+    const remove=document.createElement('button');remove.type='button';remove.className='secondary-auth';remove.textContent='삭제';
+    remove.setAttribute('aria-label',key.name+' 삭제');
+    remove.addEventListener('click',async()=>{
+      if(keyBusy)return;
+      if(data.passkeys.length>1&&!confirm(key.name+' 패스키를 서버에서 삭제하고 모든 세션을 로그아웃할까요?'))return;
+      keyBusy=true;remove.disabled=true;
+      try{
+        const deleted=await request({action:'passkey-delete',id:key.id});
+        deletedKey={id:key.id,username:data.username,name:key.name};
+        try{sessionStorage.setItem('t08_deleted_key',JSON.stringify(deletedKey));}catch{}
+        deletedButton.hidden=false;
+        locked();loginForm.elements.username.value=data.username;
+        loginMessage(deleted.message+' 남아 있는 패스키로 로그인하세요.','success');
+        testMessage('HTTP 200 · '+key.name+' 삭제 완료','success');
+      }catch(error){
+        if(error.status===401)locked();
+        keyMessage('HTTP '+(error.status||'오류')+' · '+(error.code||'')+' · '+error.message,'error');
+      }finally{keyBusy=false;remove.disabled=false;}
+    });
+    item.append(info,remove);keyList.append(item);
+  }
+}
+addForm.addEventListener('submit',async e=>{
+  e.preventDefault();if(keyBusy)return;
+  keyBusy=true;const btn=document.querySelector('#add-passkey');btn.disabled=true;
+  let challengeId;
+  try{
+    const data=await request({action:'add-passkey-options'});challengeId=data.challengeId;
+    keyMessage('기존 패스키와 다른 인증기에서 등록하세요.');
+    let credential;
+    try{credential=await window.SimpleWebAuthnBrowser.startRegistration({optionsJSON:data.options});}
+    catch(error){
+      try{await request({action:'add-passkey-cancel',challengeId});}catch{}
+      keyMessage('추가 등록이 취소되었거나 기존 인증기에서는 등록할 수 없습니다. 다른 인증기를 선택하세요.','error');return;
+    }
+    await request({action:'add-passkey-verify',challengeId,name:addForm.elements.passkeyName.value.trim(),response:credential});
+    addForm.reset();await loadPasskeys();keyMessage('추가 패스키 등록 성공!','success');
+  }catch(error){if(error.status===401)locked();keyMessage(error.message,'error');}
+  finally{keyBusy=false;btn.disabled=false;}
+});
 let busy=false;
 function loginMessage(message,state='') { loginStatus.textContent=message;loginStatus.dataset.state=state; }
 function testMessage(message,state='') {testStatus.hidden=false;testStatus.textContent=message;testStatus.dataset.state=state;}
@@ -68,6 +127,7 @@ function locked() {
   document.querySelector('#registration-area').hidden=false;
   document.querySelector('#session-area').hidden=true;
   document.querySelector('#private-record-list').replaceChildren();
+  keyList.replaceChildren();
   document.querySelector('#session-user').textContent='';
   document.querySelector('#session-expiry').textContent='';
   document.querySelector('#lock-status').lastChild.textContent=' 잠금 상태';
@@ -91,7 +151,7 @@ async function unlocked(data) {
   document.querySelector('#registration-area').hidden=true;
   document.querySelector('#session-area').hidden=false;
   document.querySelector('#lock-status').lastChild.textContent=' 인증 완료';
-  try{await records();}catch(error){if(error.status===401){locked();loginMessage(error.message,'error');}else testMessage(error.message,'error');}
+  try{await records();await loadPasskeys();}catch(error){if(error.status===401){locked();loginMessage(error.message,'error');}else testMessage(error.message,'error');}
 }
 function corruptSignature(value){
   // Change an actual signature byte (not merely insignificant Base64 padding bits).
@@ -99,11 +159,12 @@ function corruptSignature(value){
   const first=String.fromCharCode(b.charCodeAt(0)^1)+b.slice(1);
   return btoa(first).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 }
-async function login(invalid=false){
+async function login(invalid=false,deleted=false){
   if(busy)return;
+  if(deleted&&deletedKey)loginForm.elements.username.value=deletedKey.username;
   if(!loginForm.reportValidity())return;
   if(!window.isSecureContext||!window.PublicKeyCredential||!window.SimpleWebAuthnBrowser){loginMessage('패스키를 지원하는 안전한 브라우저에서 접속하세요.','error');return;}
-  busy=true;loginButton.disabled=true;badButton.disabled=true;
+  busy=true;loginButton.disabled=true;badButton.disabled=true;deletedButton.disabled=true;
   let challengeId;
   try{
     loginMessage('새 로그인 챌린지 발급 중…');
@@ -111,6 +172,9 @@ async function login(invalid=false){
     challengeId=data.challengeId;
     loginMessage('인증기에서 패스키를 선택하세요.');
     let assertion;
+    // This diagnostic uses a fresh server challenge and asks the authenticator for the
+    // deleted credential only. The server still checks the real credential registry.
+    if(deleted&&deletedKey)data.options.allowCredentials=[{id:deletedKey.id,type:'public-key'}];
     try{assertion=await window.SimpleWebAuthnBrowser.startAuthentication({optionsJSON:data.options});}
     catch(error){try{await request({action:'login-cancel',challengeId});}catch{}loginMessage('로그인이 취소되었거나 인증기를 사용할 수 없습니다.','error');return;}
     if(invalid) assertion.response.signature=corruptSignature(assertion.response.signature);
@@ -118,16 +182,19 @@ async function login(invalid=false){
     loginMessage('저장된 공개키로 서명 검증 중…');
     const verified=await request(payload);
     lastLogin=payload;replayButton.hidden=false;
-    if(invalid){testMessage('오류: 잘못된 서명이 승인되었습니다.','error');}
+    if(deleted){testMessage('오류: 삭제한 패스키가 승인되었습니다.','error');}
+    else if(invalid){testMessage('오류: 잘못된 서명이 승인되었습니다.','error');}
     else{testMessage('HTTP 200 · 서명 검증 성공','success');}
     await unlocked(verified);
   }catch(error){
     loginMessage(error.message,'error');
-    if(invalid)testMessage('HTTP '+(error.status||'오류')+' · '+(error.code||'')+' · '+error.message,error.code==='SIGNATURE_INVALID'?'success':'error');
-  }finally{busy=false;loginButton.disabled=false;badButton.disabled=false;}
+    if(deleted)testMessage('HTTP '+(error.status||'오류')+' · '+(error.code||'')+' · '+error.message,error.code==='CREDENTIAL_REJECTED'?'success':'error');
+    else if(invalid)testMessage('HTTP '+(error.status||'오류')+' · '+(error.code||'')+' · '+error.message,error.code==='SIGNATURE_INVALID'?'success':'error');
+  }finally{busy=false;loginButton.disabled=false;badButton.disabled=false;deletedButton.disabled=false;}
 }
 loginForm.addEventListener('submit',e=>{e.preventDefault();login();});
 badButton.addEventListener('click',()=>login(true));
+deletedButton.addEventListener('click',()=>login(false,true));
 replayButton.addEventListener('click',async()=>{
   if(!lastLogin)return;
   replayButton.disabled=true;
@@ -147,3 +214,4 @@ logoutButton.addEventListener('click',async()=>{
 });
 document.querySelector('#reload-records').addEventListener('click',async()=>{try{await records();}catch(error){if(error.status===401)locked();testMessage(error.message,'error');}});
 request({action:'session-status'}).then(unlocked).catch(()=>locked());
+

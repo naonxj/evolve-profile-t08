@@ -6,9 +6,9 @@
     <meta name="theme-color" content="#09090f">
     <title>Private Space — EVOLVE.</title>
     <link rel="stylesheet" href="style.css">
-    <link rel="stylesheet" href="private.css">
+    <link rel="stylesheet" href="private.css?v=4">
     <script src="vendor/simplewebauthn.min.js" defer></script>
-    <script src="private.js" defer></script>
+    <script src="private.js?v=4" defer></script>
 </head>
 <body>
     <a class="skip-link" href="#main-content">본문 바로가기</a>
@@ -35,6 +35,7 @@
                     <label for="login-username">가상 계정 이름</label>
                     <input id="login-username" name="username" autocomplete="username" placeholder="demo-a" pattern="demo-[a-z0-9]{1,20}" maxlength="25" required>
                     <button id="login-submit" class="primary-button" type="submit">패스키 로그인 ↗</button>
+                    <button id="deleted-passkey-test" class="secondary-auth" type="button" hidden>삭제한 패스키 인증 테스트</button>
                     <button id="invalid-signature" class="secondary-auth" type="button">잘못된 서명 검증 테스트</button>
                 </form>
                 <p class="private-notice" id="login-status" role="status" aria-live="polite">등록한 패스키로 인증하세요.</p>
@@ -44,6 +45,17 @@
                 <div class="private-notice"><strong id="session-user"></strong><p>세션 만료 시각 (KST): <span id="session-expiry"></span></p></div>
                 <div id="private-record-list" aria-live="polite"></div>
                 <div class="session-actions"><button id="reload-records" class="secondary-auth" type="button">자료 새로 불러오기</button><button id="logout-button" class="primary-button" type="button">로그아웃</button></div>
+                <section aria-labelledby="passkey-heading">
+                    <h2 id="passkey-heading" class="auth-heading">내 패스키 관리</h2>
+                    <p class="private-detail">서로 독립적인 인증기 두 개를 등록하세요. 마지막 패스키는 삭제할 수 없으며, 모두 분실하면 계정 복구가 불가능합니다.</p>
+                    <div id="passkey-list" aria-live="polite"></div>
+                    <form id="add-passkey-form" class="auth-form">
+                        <label for="additional-name">추가 패스키 이름</label>
+                        <input id="additional-name" name="passkeyName" placeholder="예: Google Password Manager" maxlength="80" required>
+                        <button id="add-passkey" class="primary-button" type="submit">패스키 추가 등록 ↗</button>
+                    </form>
+                    <p id="passkey-status" class="private-notice" role="status" aria-live="polite">기존 패스키와 다른 인증기를 선택하세요.</p>
+                </section>
             </section>
             <button id="replay-login" type="button" class="secondary-auth" hidden>직전 로그인 응답 재사용 테스트</button>
             <p id="test-status" class="private-notice" role="status" aria-live="polite" hidden></p>
@@ -79,3 +91,4 @@
     </footer>
 </body>
 </html>
+

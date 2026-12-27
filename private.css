@@ -90,3 +90,11 @@
 .session-actions {display:flex;flex-wrap:wrap;gap:10px;margin:18px 0;}
 .session-actions .primary-button {border:0;cursor:pointer;}
 #replay-login {margin-top:12px;}
+
+#passkey-list {display:grid;gap:10px;margin:16px 0;}
+.passkey-item {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;border:1px solid var(--border);border-radius:12px;padding:14px;background:var(--bg);}
+.passkey-item strong {display:block;overflow-wrap:anywhere;}
+.passkey-item small {display:block;color:var(--muted);font-size:12px;margin-top:5px;}
+#passkey-status[data-state="error"] {color:var(--danger);}
+#passkey-status[data-state="success"] {color:var(--success);}
+.private-panel [hidden] {display:none !important;}

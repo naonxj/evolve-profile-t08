@@ -144,6 +144,67 @@ async function handleLogin(req,res,cfg,body) {
   return res.status(200).json({ok:true,verified:true,username:record.username,expiresAt:session.expires_at});
 }
 
+async function managePasskeys(req,res,cfg,body) {
+  const session=await requireSession(req,cfg);
+  const {user,tokenHash}=session;
+  const action=body.action;
+  const flow={...cfg,cookieName:cfg.secure?'__Host-t08_add':'t08_add'};
+  const list=()=>database(cfg,dbPath('passkeys',{user_id:'eq.'+user.id,select:'id,name,created_at,transports,device_type,backed_up',order:'created_at.asc'}));
+  if(action==='passkey-list') return res.status(200).json({ok:true,username:user.username,passkeys:await list()});
+  if(action==='passkey-delete') {
+    if(typeof body.id!=='string'||!/^[-_a-zA-Z0-9]{1,4096}$/.test(body.id)) fail(400,'BAD_CREDENTIAL','패스키 ID를 확인해 주세요.');
+    const outcome=await database(cfg,'rpc/t08_delete_passkey','POST',{p_user_id:user.id,p_token_hash:tokenHash,p_credential_id:body.id});
+    if(outcome==='LAST_PASSKEY') fail(409,'LAST_PASSKEY','마지막 패스키는 삭제할 수 없습니다. 모두 분실하면 계정에 로그인할 수 없습니다.');
+    if(outcome==='CREDENTIAL_REJECTED') fail(404,'CREDENTIAL_REJECTED','이 계정에 등록되지 않은 패스키입니다.');
+    if(outcome==='SESSION_INVALID') fail(401,'SESSION_INVALID','다시 로그인해 주세요.');
+    if(outcome!=='DELETED') fail(503,'DATABASE_ERROR','삭제 결과를 확인하지 못했습니다.');
+    res.setHeader('Set-Cookie',sessionCookie(cfg,'',0));
+    return res.status(200).json({ok:true,deleted:true,username:user.username,deletedId:body.id,message:'패스키가 삭제되고 계정의 모든 세션이 무효화되었습니다.'});
+  }
+  if(action==='add-passkey-options') {
+    const keys=await list();
+    const options=await generateRegistrationOptions({
+      rpName:'EVOLVE Private Space',rpID:cfg.rpID,userID:Buffer.from(user.id,'utf8'),
+      userName:user.username,userDisplayName:user.username,attestationType:'none',
+      authenticatorSelection:{residentKey:'required',userVerification:'required'},timeout:120000,
+      supportedAlgorithmIDs:[-7,-257],excludeCredentials:keys.map(k=>({id:k.id,transports:k.transports||[]}))
+    });
+    const binding=randomBytes(32).toString('base64url');
+    const [row]=await database(cfg,'challenges','POST',{kind:'add_passkey',challenge:options.challenge,user_id:user.id,username:user.username,binding_hash:digest(binding+':'+tokenHash)});
+    res.setHeader('Set-Cookie',cookieHeader(flow,binding,300));
+    return res.status(200).json({ok:true,challengeId:row.id,options,expiresAt:row.expires_at});
+  }
+  const challengeId=validatedChallenge(body);
+  const binding=cookieValue(req.headers,flow.cookieName);
+  if(!/^[-_a-zA-Z0-9]{43}$/.test(binding)) fail(400,'CHALLENGE_REJECTED','추가 등록 챌린지가 만료되었거나 사용되었습니다.');
+  const filters={id:'eq.'+challengeId,kind:'eq.add_passkey',user_id:'eq.'+user.id,binding_hash:'eq.'+digest(binding+':'+tokenHash),used_at:'is.null'};
+  if(action==='add-passkey-cancel'){
+    await database(cfg,dbPath('challenges',filters),'DELETE');
+    res.setHeader('Set-Cookie',cookieHeader(flow,'',0));
+    return res.status(200).json({ok:true,cancelled:true});
+  }
+  const name=typeof body.name==='string'?body.name.trim():'';
+  if(!name||name.length>80||!body.response||typeof body.response!=='object') fail(400,'BAD_REGISTRATION','패스키 이름과 등록 응답을 확인해 주세요.');
+  const now=new Date().toISOString();
+  const rows=await database(cfg,dbPath('challenges',{...filters,expires_at:'gt.'+now}),'PATCH',{used_at:now});
+  res.setHeader('Set-Cookie',cookieHeader(flow,'',0));
+  if(rows.length!==1) fail(400,'CHALLENGE_REJECTED','추가 등록 챌린지가 만료되었거나 사용되었습니다.');
+  let result;
+  try{
+    result=await verifyRegistrationResponse({response:body.response,expectedChallenge:rows[0].challenge,expectedOrigin:cfg.origin,expectedRPID:cfg.rpID,requireUserVerification:true});
+  }catch{fail(400,'VERIFICATION_FAILED','등록 응답 검증에 실패했습니다.');}
+  if(!result.verified||!result.registrationInfo) fail(400,'VERIFICATION_FAILED','등록 응답 검증에 실패했습니다.');
+  const {credential,credentialDeviceType,credentialBackedUp}=result.registrationInfo;
+  const saved=await database(cfg,'rpc/t08_add_passkey','POST',{
+    p_challenge_id:challengeId,p_user_id:user.id,p_token_hash:tokenHash,p_credential_id:credential.id,
+    p_public_key:Buffer.from(credential.publicKey).toString('base64url'),p_counter:credential.counter,p_name:name,
+    p_transports:credential.transports||[],p_device_type:credentialDeviceType,p_backed_up:credentialBackedUp
+  });
+  const row=Array.isArray(saved)?saved[0]:saved;
+  if(!row?.id) fail(503,'DATABASE_ERROR','저장 결과를 확인하지 못했습니다.');
+  return res.status(201).json({ok:true,verified:true,username:user.username,passkey:{id:row.id,name:row.name,createdAt:row.created_at}});
+}
+
 export async function handleRegistration(req, res) {
   res.setHeader('Cache-Control','no-store, private');
   res.setHeader('X-Content-Type-Options','nosniff');
@@ -153,6 +214,7 @@ export async function handleRegistration(req, res) {
     if (req.headers.origin !== cfg.origin) fail(403,'ORIGIN_REJECTED','허용되지 않은 요청 출처입니다.');
     const body = bodyOf(req);
     const action = body.action;
+    if (['passkey-list','passkey-delete','add-passkey-options','add-passkey-verify','add-passkey-cancel'].includes(action)) return await managePasskeys(req,res,cfg,body);
     if (['login-options','login-verify','login-cancel','session-status','private-records','logout'].includes(action)) {
       return await handleLogin(req,res,cfg,body);
     }
@@ -219,3 +281,4 @@ export async function handleRegistration(req, res) {
     return res.status(500).json({ok:false,code:'INTERNAL_ERROR',message:'서버 요청 처리에 실패했습니다.'});
   }
 }
+
