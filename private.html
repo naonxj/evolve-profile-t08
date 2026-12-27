@@ -26,9 +26,29 @@
             <div class="private-lock" aria-hidden="true">
                 <span class="lock-shackle"></span><span class="lock-body"><span></span></span>
             </div>
-            <p class="private-status"><span aria-hidden="true"></span> 잠금 상태</p>
+            <p class="private-status" id="lock-status"><span aria-hidden="true"></span> 잠금 상태</p>
             <h1 id="private-heading">Private <span class="gradient-text">Space.</span></h1>
-            <p class="private-intro">비밀번호 없이 패스키를 등록하세요. 실제 개인정보 대신 가상 계정만 사용합니다.</p>
+            <p class="private-intro">비밀번호 없이 패스키로 로그인하거나 가상 계정을 등록하세요.</p>
+            <section id="login-area">
+                <h2 class="auth-heading">패스키 로그인</h2>
+                <form id="login-form" class="auth-form">
+                    <label for="login-username">가상 계정 이름</label>
+                    <input id="login-username" name="username" autocomplete="username" placeholder="demo-a" pattern="demo-[a-z0-9]{1,20}" maxlength="25" required>
+                    <button id="login-submit" class="primary-button" type="submit">패스키 로그인 ↗</button>
+                    <button id="invalid-signature" class="secondary-auth" type="button">잘못된 서명 검증 테스트</button>
+                </form>
+                <p class="private-notice" id="login-status" role="status" aria-live="polite">등록한 패스키로 인증하세요.</p>
+            </section>
+            <section id="session-area" hidden>
+                <h2 class="auth-heading">비공개 자료</h2>
+                <div class="private-notice"><strong id="session-user"></strong><p>세션 만료 시각 (KST): <span id="session-expiry"></span></p></div>
+                <div id="private-record-list" aria-live="polite"></div>
+                <div class="session-actions"><button id="reload-records" class="secondary-auth" type="button">자료 새로 불러오기</button><button id="logout-button" class="primary-button" type="button">로그아웃</button></div>
+            </section>
+            <button id="replay-login" type="button" class="secondary-auth" hidden>직전 로그인 응답 재사용 테스트</button>
+            <p id="test-status" class="private-notice" role="status" aria-live="polite" hidden></p>
+            <section id="registration-area">
+            <h2 class="auth-heading">새 가상 계정 등록</h2>
             <form id="register-form" class="auth-form">
                 <label for="username">가상 계정 이름</label>
                 <input id="username" name="username" autocomplete="username" placeholder="demo-a" pattern="demo-[a-z0-9]{1,20}" maxlength="25" required>
@@ -46,7 +66,8 @@
                 <dt>서버에 저장된 공개키 (Base64URL)</dt><dd id="registered-key" class="long-value"></dd></dl>
                 <p>개인키는 인증기에 남아 있으며 서버로 전송되지 않습니다.</p>
             </section>
-            <p class="private-detail">비공개 자료 조회 및 로그인은 아직 준비 중입니다.</p>
+            </section>
+            <p class="private-detail">테스트용 가상 자료만 저장됩니다.</p>
             <a class="back-to-top" href="index.html">공개 소개로 돌아가기 ↗</a>
         </section>
     </main>
