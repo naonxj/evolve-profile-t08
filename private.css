@@ -65,3 +65,17 @@
 .private-notice strong { display: block; margin-bottom: 6px; }
 .private-detail { font-size: 13px; margin-bottom: 24px; }
 .navigation a[aria-current="page"] { color: var(--accent); }
+
+.auth-form { margin-top: 28px; display: grid; gap: 10px; }
+.auth-form label { font-size: 13px; font-weight: 600; color: var(--text); }
+.auth-form input { color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 10px; font: inherit; padding: 11px 13px; min-width: 0; }
+.auth-form input:focus-visible, .auth-form button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.auth-form button { border: 0; cursor: pointer; margin-top: 12px; }
+.auth-form button:disabled { opacity: .65; cursor: wait; }
+#register-status[data-state="error"] { color: var(--danger); }
+#register-status[data-state="success"] { color: var(--success); }
+.registration-result h2 { font-size: 18px; margin-bottom: 12px; }
+.registration-result dl { display: grid; gap: 6px; margin: 0 0 14px; }
+.registration-result dt { font-size: 12px; color: var(--muted); }
+.registration-result dd { margin: 0 0 8px; }
+.long-value { overflow-wrap: anywhere; font-family: monospace; font-size: 12px; }

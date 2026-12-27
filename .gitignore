@@ -5,3 +5,8 @@
 *.pdf
 *.zip
 .vscode/
+
+node_modules/
+dist/
+.vercel/
+!.env.example

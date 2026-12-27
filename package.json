@@ -1,0 +1,9 @@
+{
+  "name": "evolve-profile-t08",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {"node": "22.x"},
+  "scripts": {"build": "node scripts/build.mjs", "test": "node --test"},
+  "dependencies": {"@simplewebauthn/server": "13.3.0", "@simplewebauthn/browser": "13.3.0"}
+}

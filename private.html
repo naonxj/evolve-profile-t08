@@ -7,6 +7,8 @@
     <title>Private Space — EVOLVE.</title>
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="private.css">
+    <script src="vendor/simplewebauthn.min.js" defer></script>
+    <script src="private.js" defer></script>
 </head>
 <body>
     <a class="skip-link" href="#main-content">본문 바로가기</a>
@@ -26,13 +28,26 @@
             </div>
             <p class="private-status"><span aria-hidden="true"></span> 잠금 상태</p>
             <h1 id="private-heading">Private <span class="gradient-text">Space.</span></h1>
-            <p class="private-intro">공개 자기소개와 분리된 비공개 공간입니다. 패스키 인증을 완료한 계정만 자신의 자료를 열람할 수 있도록 구성할 예정입니다.</p>
-            <div class="private-notice" role="status">
-                <strong>패스키 인증 준비 중</strong>
-                <p>아직 인증 서버가 연결되지 않아 비공개 자료는 제공하지 않습니다.</p>
-            </div>
-            <p class="private-detail">이 공간에는 실제 연락처나 신분증 번호 없이 가상의 테스트 자료만 사용할 예정입니다.</p>
-            <a class="primary-button" href="index.html">공개 소개로 돌아가기 <span aria-hidden="true">↗</span></a>
+            <p class="private-intro">비밀번호 없이 패스키를 등록하세요. 실제 개인정보 대신 가상 계정만 사용합니다.</p>
+            <form id="register-form" class="auth-form">
+                <label for="username">가상 계정 이름</label>
+                <input id="username" name="username" autocomplete="username" placeholder="demo-a" pattern="demo-[a-z0-9]{1,20}" maxlength="25" required>
+                <label for="passkey-name">패스키 이름</label>
+                <input id="passkey-name" name="passkeyName" placeholder="예: MacBook 패스키" maxlength="80" required>
+                <button id="register-submit" class="primary-button" type="submit">패스키 등록 <span aria-hidden="true">↗</span></button>
+            </form>
+            <div class="private-notice" role="status" aria-live="polite" id="register-status">등록 후 서버에는 공개키만 저장됩니다.</div>
+            <section id="registration-result" class="private-notice registration-result" hidden aria-labelledby="result-heading">
+                <h2 id="result-heading">등록된 패스키</h2>
+                <dl><dt>계정</dt><dd id="registered-user"></dd>
+                <dt>패스키 이름</dt><dd id="registered-name"></dd>
+                <dt>등록 날짜 (KST)</dt><dd id="registered-date"></dd>
+                <dt>자격 증명 ID</dt><dd id="registered-id" class="long-value"></dd>
+                <dt>서버에 저장된 공개키 (Base64URL)</dt><dd id="registered-key" class="long-value"></dd></dl>
+                <p>개인키는 인증기에 남아 있으며 서버로 전송되지 않습니다.</p>
+            </section>
+            <p class="private-detail">비공개 자료 조회 및 로그인은 아직 준비 중입니다.</p>
+            <a class="back-to-top" href="index.html">공개 소개로 돌아가기 ↗</a>
         </section>
     </main>
     <footer class="site-footer">
